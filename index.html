@@ -24,7 +24,7 @@ const textBlocks=[
 {text:"За твою красоту",type:"love"},
 {text:"За твою доброту",type:"love"},
 {text:"За твою улыбку, которая согревает меня даже в самый холодный день",type:"love"},
-{text:"За твои глаза, в которых я готов утонуть",type:"love"},
+{text:"За твои глаза, в которых я готов смотреть вечно",type:"love"},
 {text:"За твой смех, который я хочу слышать каждый день",type:"love"},
 {text:"За твою заботу и нежность",type:"love"},
 {text:"За то, как ты умеешь слушать и понимать меня",type:"love"},
@@ -105,7 +105,7 @@ function onMove(e){
 const cx=e.touches?e.touches[0].clientX:e.clientX,cy=e.touches?e.touches[0].clientY:e.clientY;
 if(isDragging){
 if(phase==='interactive'){
-targetScrollY-=(cy-lastPointerY)*1.15;
+targetScrollY-=(cy-lastPointerY)*1.0;
 targetScrollY=Math.max(-40,Math.min(Math.max(0,contentHeight-height+80),targetScrollY));
 }
 lastPointerY=cy;triggerSlime(cx,cy,5);
