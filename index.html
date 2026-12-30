@@ -6,9 +6,9 @@
 <title>Для Эмилии 💖</title>
 <style>
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none}
-body,html{margin:0;padding:0;width:100%;height:100%;background:#060004;overflow:hidden;font-family:Arial,sans-serif;touch-action:none}
+body,html{margin:0;padding:0;width:100%;height:100%;background:#060004;overflow:hidden;font-family:Georgia,"Times New Roman",serif;touch-action:none}
 canvas{display:block;width:100%;height:100%}
-#hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);color:#ffd2e6;font-size:13px;background:rgba(30,5,18,.88);border:1px solid rgba(255,120,170,.45);padding:7px 15px;border-radius:20px;pointer-events:none;opacity:0;transition:opacity .8s;white-space:nowrap;z-index:10}
+#hint{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);color:#ffd6e8;font-size:13px;font-family:Arial,sans-serif;background:rgba(30,5,18,.88);border:1px solid rgba(255,120,170,.45);padding:7px 15px;border-radius:20px;pointer-events:none;opacity:0;transition:opacity .8s;white-space:nowrap;z-index:10}
 </style>
 </head>
 <body>
@@ -16,8 +16,8 @@ canvas{display:block;width:100%;height:100%}
 <div id="hint">Листай вверх/вниз и нажимай на слова ✨</div>
 <script>
 const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d'),hint=document.getElementById('hint');
-let width,height,dpr,particles=[],bgStars=[],contentHeight=0,phase='intro',scrollY=0,targetScrollY=0,newYearAlpha=0,newYearTimer=0,time=0,isDragging=false,lastPointerY=0;
-const loveEmojis=['💖','❤️','💋','💗','💕','💓'],winterEmojis=['❄️','✨','🎄','💎','⭐','🥂'];
+let width,height,dpr,wordItems=[],emojis=[],sparks=[],contentHeight=0,winterStartY=0,phase='intro',scrollY=0,targetScrollY=0,newYearAlpha=0,newYearTimer=0,time=0,isDragging=false,lastPointerY=0;
+const loveEmojis=['💖','❤️','💋','💗','💕','💓','🥰'],winterEmojis=['❄️','✨','🎄','💎','⭐','🥂'];
 const textBlocks=[
 {text:"Моя дорогая и самая-самая любимая Эмилия,",type:"love"},
 {text:"Я тебя люблю",type:"love"},
@@ -39,68 +39,76 @@ const textBlocks=[
 {text:"Я люблю тебя, Эми. Сильнее, чем могу сказать словами.",type:"love"},
 {text:"С Наступающим Новым Годом",type:"winter"}
 ];
-const emojiCache={};
-function getEmojiSprite(e,s){
-const r=Math.round(s),k=e+'_'+r;
-if(emojiCache[k])return emojiCache[k];
-const o=document.createElement('canvas'),p=Math.ceil(r*1.35);
-o.width=p;o.height=p;
-const c=o.getContext('2d');
-c.font=r+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",Arial';
-c.textAlign='center';c.textBaseline='middle';c.fillText(e,p/2,p/2);
-return emojiCache[k]=o;
-}
-function wrapTextLines(c,t,m){
-const w=t.split(' '),l=[];let cur=w[0];
-for(let i=1;i<w.length;i++){const test=cur+" "+w[i];if(c.measureText(test).width<m)cur=test;else{l.push(cur);cur=w[i];}}
-l.push(cur);return l;
-}
 function buildScene(){
 dpr=Math.min(window.devicePixelRatio||1,2);width=window.innerWidth;height=window.innerHeight;
 canvas.width=width*dpr;canvas.height=height*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);
-particles=[];bgStars=[];
-for(let i=0;i<40;i++)bgStars.push({x:Math.random()*width,y:Math.random()*height,r:1+Math.random()*2,alpha:.12+Math.random()*.4,speed:.15+Math.random()*.35,isWinter:Math.random()>.5});
-const off=document.createElement('canvas'),octx=off.getContext('2d');
-const baseFont=Math.max(36,Math.min(54,Math.floor(width/7.8)));
-const step=width<390?5:6;
-const eSize=step*1.12;
-const maxW=width*.86;
-let curY=90;
+wordItems=[];emojis=[];sparks=[];
+for(let i=0;i<55;i++)sparks.push({x:Math.random()*width,y:Math.random()*height,r:.8+Math.random()*2,a:.15+Math.random()*.5,sp:.2+Math.random()*.4,w:Math.random()>.5});
+const baseFont=Math.max(21,Math.min(28,Math.floor(width/15.5))),maxW=width*.86;
+let curY=95;
 textBlocks.forEach((b,idx)=>{
-const isW=b.type==='winter',fSize=isW?Math.round(baseFont*1.15):baseFont;
-octx.font='700 '+fSize+'px Arial,sans-serif';
-if('letterSpacing' in octx)octx.letterSpacing='2px';
-const lines=wrapTextLines(octx,b.text,maxW),lH=fSize*1.55,bH=Math.ceil(lines.length*lH+24);
-off.width=width;off.height=bH;octx.clearRect(0,0,width,bH);
-octx.font='700 '+fSize+'px Arial,sans-serif';
-if('letterSpacing' in octx)octx.letterSpacing='2px';
-octx.fillStyle='#fff';octx.textAlign='center';octx.textBaseline='middle';
-lines.forEach((ln,li)=>octx.fillText(ln,width/2,(li+.5)*lH+12));
-const data=octx.getImageData(0,0,width,bH).data,pal=isW?winterEmojis:loveEmojis;
-for(let y=0;y<bH;y+=step)for(let x=0;x<width;x+=step)if(data[(y*width+x)*4+3]>125)particles.push({baseX:x,baseY:curY+y,x:x,y:curY+y,vx:0,vy:0,emoji:pal[Math.floor(Math.random()*pal.length)],size:eSize,isWinter:isW,phase:Math.random()*Math.PI*2});
-curY+=bH+(idx===0||idx===textBlocks.length-3?42:24);
+const isW=b.type==='winter',fSize=isW?Math.round(baseFont*1.28):baseFont;
+ctx.font='italic '+(isW?'700 ':'400 ')+fSize+'px Georgia,"Times New Roman",serif';
+const words=b.text.split(' '),lines=[];let curLine=[],curW=0,spaceW=ctx.measureText(' ').width;
+words.forEach(w=>{
+const ww=ctx.measureText(w).width;
+if(curLine.length>0&&curW+spaceW+ww>maxW){lines.push({words:curLine,totalW:curW});curLine=[{word:w,w:ww}];curW=ww;}
+else{if(curLine.length>0)curW+=spaceW;curLine.push({word:w,w:ww});curW+=ww;}
 });
-contentHeight=curY+100;scrollY=-height*.45;targetScrollY=scrollY;
+if(curLine.length>0)lines.push({words:curLine,totalW:curW});
+if(isW)winterStartY=curY;
+const lineH=fSize*1.58;
+lines.forEach(ln=>{
+let startX=(width-ln.totalW)/2;
+ln.words.forEach(item=>{
+const cx=startX+item.w/2;
+wordItems.push({word:item.word,baseX:cx,baseY:curY,x:cx,y:curY,vx:0,vy:0,sx:1,sy:1,vsx:0,vsy:0,fontSize:fSize,isWinter:isW});
+startX+=item.w+spaceW;
+});
+// Добавляем декоративные эмодзи по бокам от строк
+const pal=isW?winterEmojis:loveEmojis;
+emojis.push({e:pal[Math.floor(Math.random()*pal.length)],baseX:Math.max(22,(width-ln.totalW)/2-22),baseY:curY,x:Math.max(22,(width-ln.totalW)/2-22),y:curY,vx:0,vy:0,size:isW?20:16,isWinter:isW,ph:Math.random()*6.28});
+emojis.push({e:pal[Math.floor(Math.random()*pal.length)],baseX:Math.min(width-22,(width+ln.totalW)/2+22),baseY:curY,x:Math.min(width-22,(width+ln.totalW)/2+22),y:curY,vx:0,vy:0,size:isW?20:16,isWinter:isW,ph:Math.random()*6.28});
+curY+=lineH;
+});
+curY+=(idx===0||idx===textBlocks.length-3)?32:16;
+});
+// Дополнительное облако летающих смайликов по всему фону
+for(let i=0;i<42;i++){
+const isW=i>28,pal=isW?winterEmojis:loveEmojis,bx=18+Math.random()*(width-36),by=isW?(winterStartY-90+Math.random()*240):(40+Math.random()*(winterStartY-80));
+emojis.push({e:pal[Math.floor(Math.random()*pal.length)],baseX:bx,baseY:by,x:bx,y:by,vx:0,vy:0,size:15+Math.random()*9,isWinter:isW,ph:Math.random()*6.28,float:true});
 }
-function applySlime(px,py,str){
-const rad=90;
-for(let i=0;i<particles.length;i++){
-const p=particles[i],sy=p.y-scrollY;
-if(sy<-70||sy>height+70)continue;
-const dx=p.x-px,dy=sy-py,dSq=dx*dx+dy*dy;
-if(dSq<rad*rad&&dSq>.1){const d=Math.sqrt(dSq),f=(1-d/rad)*str,a=Math.atan2(dy,dx);p.vx+=Math.cos(a)*f;p.vy+=Math.sin(a)*f;}
+contentHeight=curY+80;scrollY=-height*.48;targetScrollY=scrollY;
 }
+function triggerSlime(px,py,str){
+const rad=115;
+wordItems.forEach(w=>{
+const sy=w.y-scrollY;if(sy<-60||sy>height+60)return;
+const dx=w.x-px,dy=sy-py,d=Math.hypot(dx,dy);
+if(d<rad){
+const f=(1-d/rad)*str,ang=Math.atan2(dy,dx);
+w.vx+=Math.cos(ang)*f;w.vy+=Math.sin(ang)*f;
+w.vsx+=(Math.random()-.5)*.18*f*.2;w.vsy-=.14*f*.2;
+}
+});
+emojis.forEach(em=>{
+const sy=em.y-scrollY;if(sy<-60||sy>height+60)return;
+const dx=em.x-px,dy=sy-py,d=Math.hypot(dx,dy);
+if(d<rad*1.2){const f=(1-d/(rad*1.2))*str*1.4,ang=Math.atan2(dy,dx);em.vx+=Math.cos(ang)*f;em.vy+=Math.sin(ang)*f;}
+});
 }
 function onDown(e){
 const cx=e.touches?e.touches[0].clientX:e.clientX,cy=e.touches?e.touches[0].clientY:e.clientY;
-isDragging=true;lastPointerY=cy;if(phase==='interactive')applySlime(cx,cy,14);
+isDragging=true;lastPointerY=cy;triggerSlime(cx,cy,14);
 }
 function onMove(e){
 const cx=e.touches?e.touches[0].clientX:e.clientX,cy=e.touches?e.touches[0].clientY:e.clientY;
-if(isDragging&&phase==='interactive'){
+if(isDragging){
+if(phase==='interactive'){
 targetScrollY-=(cy-lastPointerY)*1.15;
 targetScrollY=Math.max(-40,Math.min(Math.max(0,contentHeight-height+80),targetScrollY));
-lastPointerY=cy;applySlime(cx,cy,5);
+}
+lastPointerY=cy;triggerSlime(cx,cy,5);
 }
 }
 function onUp(){isDragging=false;}
@@ -108,54 +116,73 @@ canvas.addEventListener('touchstart',onDown,{passive:true});canvas.addEventListe
 canvas.addEventListener('mousedown',onDown);window.addEventListener('mousemove',onMove);window.addEventListener('mouseup',onUp);
 canvas.addEventListener('wheel',e=>{if(phase==='interactive'){targetScrollY+=e.deltaY*.7;targetScrollY=Math.max(-40,Math.min(Math.max(0,contentHeight-height+80),targetScrollY));}},{passive:true});
 function animate(){
-time+=.045;ctx.fillStyle='#060004';ctx.fillRect(0,0,width,height);
-for(let i=0;i<bgStars.length;i++){
-const s=bgStars[i];s.y-=s.speed;if(s.y<0)s.y=height;
+time+=.04;ctx.fillStyle='#060004';ctx.fillRect(0,0,width,height);
+sparks.forEach(s=>{
+s.y-=s.sp;if(s.y<0)s.y=height;
 ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);
-ctx.fillStyle=s.isWinter?'rgba(180,230,255,'+s.alpha+')':'rgba(255,110,170,'+s.alpha+')';ctx.fill();
-}
-const wp=particles.find(p=>p.isWinter),wStartY=wp?wp.baseY:(contentHeight-200);
+ctx.fillStyle=s.w?'rgba(190,235,255,'+s.a+')':'rgba(255,120,180,'+s.a+')';ctx.fill();
+});
 if(phase==='intro'){
-scrollY+=width<400?1.45:1.65;
-const sy=height*.48,g=ctx.createRadialGradient(width/2,sy,20,width/2,sy,height*.34);
-g.addColorStop(0,'rgba(255,60,130,.24)');g.addColorStop(.6,'rgba(140,20,70,.08)');g.addColorStop(1,'rgba(6,0,4,0)');
+scrollY+=width<400?1.05:1.2;
+const sy=height*.48,g=ctx.createRadialGradient(width/2,sy,15,width/2,sy,height*.33);
+g.addColorStop(0,'rgba(255,55,130,.24)');g.addColorStop(.6,'rgba(130,15,65,.09)');g.addColorStop(1,'rgba(6,0,4,0)');
 ctx.fillStyle=g;ctx.fillRect(0,0,width,height);
-if(scrollY+height*.55>=wStartY){phase='newyear';newYearTimer=0;}
+if(scrollY+height*.52>=winterStartY){phase='newyear';newYearTimer=0;}
 }else if(phase==='newyear'){
 newYearTimer++;newYearAlpha=Math.min(1,newYearAlpha+.025);
-const g=ctx.createRadialGradient(width/2,height*.5,10,width/2,height*.5,width*.65);
-g.addColorStop(0,'rgba(160,225,255,'+(.22*newYearAlpha)+')');g.addColorStop(1,'rgba(6,0,4,0)');
+const g=ctx.createRadialGradient(width/2,height*.5,10,width/2,height*.5,width*.68);
+g.addColorStop(0,'rgba(170,225,255,'+(.24*newYearAlpha)+')');g.addColorStop(1,'rgba(6,0,4,0)');
 ctx.fillStyle=g;ctx.fillRect(0,0,width,height);
-if(newYearTimer>260){phase='interactive';targetScrollY=0;scrollY=0;hint.style.opacity='1';setTimeout(()=>hint.style.opacity='0',5500);}
+if(newYearTimer>250){phase='interactive';targetScrollY=0;scrollY=0;hint.style.opacity='1';setTimeout(()=>hint.style.opacity='0',5500);}
 }else if(phase==='interactive')scrollY+=(targetScrollY-scrollY)*.14;
-for(let i=0;i<particles.length;i++){
-const p=particles[i];
-p.vx=(p.vx+(p.baseX-p.x)*.085)*.8;p.vy=(p.vy+(p.baseY-p.y)*.085)*.8;p.x+=p.vx;p.y+=p.vy;
-let dx=p.x,dy=p.y-scrollY,al=1,sc=1+Math.sin(time+p.phase)*.06;
+// Отрисовка смайликов вокруг
+emojis.forEach(em=>{
+em.vx=(em.vx+(em.baseX-em.x)*.07)*.82;em.vy=(em.vy+(em.baseY-em.y)*.07)*.82;
+em.x+=em.vx;em.y+=em.vy;
+let dx=em.x+(em.float?Math.sin(time+em.ph)*8:0),dy=em.y-scrollY+(em.float?Math.cos(time*.8+em.ph)*6:0),al=1;
 if(phase==='intro'){
-if(p.isWinter||dy<-50||dy>height+50)continue;
-const dist=Math.abs(dy-height*.48),rad=height*.24;
-if(dist>rad)al=Math.max(.05,1-(dist-rad)/(height*.15));else sc*=1.08;
+if(em.isWinter||dy<-40||dy>height+40)return;
+const dist=Math.abs(dy-height*.48),rad=height*.26;
+al=dist>rad?Math.max(.08,1-(dist-rad)/(height*.15)):1;
 }else if(phase==='newyear'){
-if(!p.isWinter)continue;
-dy=(p.y-wStartY)+height*.38;al=newYearAlpha;
-if(Math.sin(dx*.025+dy*.025-time*2.2)>.65)sc*=1.25;
-}else if(phase==='interactive'){
-if(dy<-60||dy>height+60)continue;
-if(p.isWinter&&Math.sin(dx*.025+dy*.025-time*2.2)>.65)sc*=1.2;
+if(!em.isWinter)return;
+dy=(em.y-winterStartY)+height*.42+Math.cos(time+em.ph)*6;al=newYearAlpha;
+}else if(dy<-50||dy>height+50)return;
+ctx.globalAlpha=al;
+const sc=1+Math.sin(time*1.3+em.ph)*.14;
+ctx.font=Math.round(em.size*sc)+'px "Apple Color Emoji","Segoe UI Emoji",Arial';
+ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(em.e,dx,dy);
+});
+// Отрисовка слов курсивом
+wordItems.forEach(w=>{
+w.vx=(w.vx+(w.baseX-w.x)*.09)*.78;w.vy=(w.vy+(w.baseY-w.y)*.09)*.78;
+w.x+=w.vx;w.y+=w.vy;
+w.vsx=(w.vsx+(1-w.sx)*.12)*.75;w.vsy=(w.vsy+(1-w.sy)*.12)*.75;
+w.sx+=w.vsx;w.sy+=w.vsy;
+let dx=w.x,dy=w.y-scrollY,al=1;
+if(phase==='intro'){
+if(w.isWinter||dy<-40||dy>height+40)return;
+const dist=Math.abs(dy-height*.48),rad=height*.23;
+al=dist>rad?Math.max(.05,1-(dist-rad)/(height*.14)):1;
+}else if(phase==='newyear'){
+if(!w.isWinter)return;
+dy=(w.y-winterStartY)+height*.42;al=newYearAlpha;
+}else if(dy<-50||dy>height+50)return;
+ctx.save();ctx.globalAlpha=al;ctx.translate(dx,dy);ctx.scale(w.sx,w.sy);
+ctx.font='italic '+(w.isWinter?'700 ':'400 ')+w.fontSize+'px Georgia,"Times New Roman",serif';
+ctx.textAlign='center';ctx.textBaseline='middle';
+if(w.isWinter){
+// Переливающийся металлический градиент для новогоднего поздравления
+const shift=Math.sin(time*1.8)*80;
+const mg=ctx.createLinearGradient(-90+shift,-20,90+shift,20);
+mg.addColorStop(0,'#9ab8d4');mg.addColorStop(.25,'#ffffff');mg.addColorStop(.5,'#7fa6c9');mg.addColorStop(.75,'#f0f9ff');mg.addColorStop(1,'#8cb0d1');
+ctx.shadowColor='rgba(170,225,255,.75)';ctx.shadowBlur=14;ctx.fillStyle=mg;
+}else{
+ctx.shadowColor=al>.7?'rgba(255,95,165,.85)':'rgba(255,60,130,.2)';
+ctx.shadowBlur=al>.7?14:4;ctx.fillStyle='#ffe6f2';
 }
-ctx.globalAlpha=al;const sp=getEmojiSprite(p.emoji,p.size),rs=sp.width*sc;
-ctx.drawImage(sp,dx-rs/2,dy-rs/2,rs,rs);
-}
-if(phase==='newyear'||phase==='interactive'){
-const wsy=wStartY-scrollY;
-if(phase==='newyear'||(wsy>-180&&wsy<height+180)){
-const ty=phase==='newyear'?height*.48:wsy+65,sx=((time*140)%(width+240))-120;
-const sg=ctx.createLinearGradient(sx-60,ty-60,sx+60,ty+60);
-sg.addColorStop(0,'rgba(255,255,255,0)');sg.addColorStop(.5,'rgba(220,245,255,'+(phase==='newyear'?.25*newYearAlpha:.16)+')');sg.addColorStop(1,'rgba(255,255,255,0)');
-ctx.globalAlpha=1;ctx.fillStyle=sg;ctx.fillRect(0,ty-100,width,200);
-}
-}
+ctx.fillText(w.word,0,0);ctx.restore();
+});
 ctx.globalAlpha=1;requestAnimationFrame(animate);
 }
 window.addEventListener('resize',buildScene);buildScene();animate();
