@@ -3,97 +3,339 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>МЫ</title>
+    <title>Для Эмилии 💖</title>
     <style>
-        body {
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
             margin: 0;
             padding: 0;
-            background-color: #0d0006;
+            width: 100%;
+            height: 100%;
+            background-color: #060004;
             overflow: hidden;
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            touch-action: none;
         }
-        canvas { display: block; }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #hint {
+            position: fixed;
+            bottom: 18px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255, 210, 230, 0.75);
+            font-size: 13px;
+            background: rgba(30, 5, 18, 0.75);
+            border: 1px solid rgba(255, 120, 170, 0.3);
+            padding: 6px 14px;
+            border-radius: 20px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+            white-space: nowrap;
+            z-index: 10;
+        }
     </style>
 </head>
 <body>
 <canvas id="canvas"></canvas>
+<div id="hint">Листай вверх/вниз и нажимай на слова ✨</div>
 
 <script>
     const canvas = document.getElementById('canvas');
     const ctx = canvas.getContext('2d');
+    const hint = document.getElementById('hint');
 
-    let width, height;
+    let width, height, dpr;
     let particles = [];
-    const heartEmojis = ['💖', '❤️', '💗', '💓', '💕'];
+    let bgStars = [];
+    let contentHeight = 0;
 
-    const letterGrid = [
-        "1100000110011000000011",
-        "1110001110011000000011",
-        "1111011110011000000011",
-        "1101110110011111100011",
-        "1100100110011000110011",
-        "1100000110011000110011",
-        "1100000110011111100011"
+    // Фазы: 'intro' (текст плывёт вверх с подсветкой), 'newyear' (финал металлик), 'interactive' (весь текст + слайм)
+    let phase = 'intro';
+    let scrollY = 0;
+    let targetScrollY = 0;
+    let newYearAlpha = 0;
+    let newYearTimer = 0;
+    let time = 0;
+
+    // Управление пальцем / мышью
+    let isDragging = false;
+    let lastPointerY = 0;
+    let pointerX = -1000;
+    let pointerY = -1000;
+    let isPressing = false;
+
+    const loveEmojis = ['💖', '❤️', '💋', '💗', '💕', '💓', '🥰'];
+    const winterEmojis = ['❄️', '✨', '🎄', '💎', '⭐', '🥂'];
+
+    const textBlocks = [
+        { text: "Моя дорогая и самая-самая любимая Эмилия,", type: "love" },
+        { text: "Я тебя люблю", type: "love" },
+        { text: "За твою красоту", type: "love" },
+        { text: "За твою доброту", type: "love" },
+        { text: "За твою улыбку, которая согревает меня даже в самый холодный день", type: "love" },
+        { text: "За твои глаза, в которых я готов утонуть", type: "love" },
+        { text: "За твой смех, который я хочу слышать каждый день", type: "love" },
+        { text: "За твою заботу и нежность", type: "love" },
+        { text: "За то, как ты умеешь слушать и понимать меня", type: "love" },
+        { text: "За твою искренность", type: "love" },
+        { text: "За твою силу и смелость", type: "love" },
+        { text: "За то, как ты делаешь обычные моменты особенными", type: "love" },
+        { text: "За то, что рядом с тобой я чувствую себя собой", type: "love" },
+        { text: "За то, что ты моя, и за то, что я твой", type: "love" },
+        { text: "За каждый день, который мы проводим вместе", type: "love" },
+        { text: "За наше будущее, которое я хочу строить только с тобой", type: "love" },
+        { text: "И просто за то, что ты есть.", type: "love" },
+        { text: "Я люблю тебя, Эми. Сильнее, чем могу сказать словами.", type: "love" },
+        { text: "С Наступающим Новым Годом", type: "winter" }
     ];
 
-    function init() {
-        width = canvas.width = window.innerWidth;
-        height = canvas.height = window.innerHeight;
+    // Предварительный рендер эмодзи в кэш для плавных 60 FPS на телефоне
+    const emojiCache = {};
+    function getEmojiSprite(emoji, size) {
+        const roundedSize = Math.round(size);
+        const key = `${emoji}_${roundedSize}`;
+        if (emojiCache[key]) return emojiCache[key];
+
+        const off = document.createElement('canvas');
+        const pad = Math.ceil(roundedSize * 1.5);
+        off.width = pad;
+        off.height = pad;
+        const octx = off.getContext('2d');
+        octx.font = `${roundedSize}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", Arial`;
+        octx.textAlign = 'center';
+        octx.textBaseline = 'middle';
+        octx.fillText(emoji, pad / 2, pad / 2);
+
+        emojiCache[key] = off;
+        return off;
+    }
+
+    function wrapTextLines(ctx, text, maxWidth) {
+        const words = text.split(' ');
+        const lines = [];
+        let currentLine = words[0];
+
+        for (let i = 1; i < words.length; i++) {
+            const testLine = currentLine + " " + words[i];
+            if (ctx.measureText(testLine).width < maxWidth) {
+                currentLine = testLine;
+            } else {
+                lines.push(currentLine);
+                currentLine = words[i];
+            }
+        }
+        lines.push(currentLine);
+        return lines;
+    }
+
+    function buildScene() {
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
         particles = [];
+        bgStars = [];
 
-        const rows = letterGrid.length;
-        const cols = letterGrid[0].length;
+        // Фоновые мягкие частицы
+        for (let i = 0; i < 45; i++) {
+            bgStars.push({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                r: 1 + Math.random() * 2,
+                alpha: 0.1 + Math.random() * 0.4,
+                speed: 0.15 + Math.random() * 0.35,
+                isWinter: Math.random() > 0.5
+            });
+        }
 
-        const cellSize = Math.min((width * 0.88) / cols, (height * 0.5) / rows);
-        const startX = (width - cols * cellSize) / 2 + cellSize / 2;
-        const startY = (height - rows * cellSize) / 2 + cellSize / 2;
+        // Временный канвас для сканирования пикселей текста
+        const offCanvas = document.createElement('canvas');
+        const offCtx = offCanvas.getContext('2d');
 
-        for (let r = 0; r < rows; r++) {
-            for (let c = 0; c < cols; c++) {
-                if (letterGrid[r][c] === '1') {
-                    particles.push({
-                        x: Math.random() * width,
-                        y: Math.random() * height,
-                        targetX: startX + c * cellSize,
-                        targetY: startY + r * cellSize,
-                        size: cellSize * 0.85,
-                        emoji: heartEmojis[Math.floor(Math.random() * heartEmojis.length)],
-                        phase: Math.random() * Math.PI * 2,
-                        speed: 0.03 + Math.random() * 0.03
-                    });
+        const baseFontSize = Math.max(22, Math.min(34, Math.floor(width / 12.5)));
+        const step = width < 380 ? 4 : 5;
+        const emojiSize = step * 1.55;
+        const maxTextWidth = width * 0.88;
+
+        let cursorY = 70;
+
+        textBlocks.forEach((block, blockIdx) => {
+            const isWinter = block.type === 'winter';
+            const fontSize = isWinter ? Math.round(baseFontSize * 1.18) : baseFontSize;
+            offCtx.font = `900 ${fontSize}px Arial, sans-serif`;
+
+            const lines = wrapTextLines(offCtx, block.text, maxTextWidth);
+            const lineHeight = fontSize * 1.48;
+            const blockHeight = Math.ceil(lines.length * lineHeight + 20);
+
+            offCanvas.width = width;
+            offCanvas.height = blockHeight;
+            offCtx.clearRect(0, 0, width, blockHeight);
+            offCtx.font = `900 ${fontSize}px Arial, sans-serif`;
+            offCtx.fillStyle = '#ffffff';
+            offCtx.textAlign = 'center';
+            offCtx.textBaseline = 'middle';
+
+            lines.forEach((line, lIdx) => {
+                offCtx.fillText(line, width / 2, (lIdx + 0.5) * lineHeight + 10);
+            });
+
+            const imgData = offCtx.getImageData(0, 0, width, blockHeight).data;
+            const palette = isWinter ? winterEmojis : loveEmojis;
+
+            for (let y = 0; y < blockHeight; y += step) {
+                for (let x = 0; x < width; x += step) {
+                    const alpha = imgData[(y * width + x) * 4 + 3];
+                    if (alpha > 110) {
+                        const emoji = palette[Math.floor(Math.random() * palette.length)];
+                        particles.push({
+                            baseX: x,
+                            baseY: cursorY + y,
+                            x: x,
+                            y: cursorY + y,
+                            vx: 0,
+                            vy: 0,
+                            emoji: emoji,
+                            size: emojiSize,
+                            isWinter: isWinter,
+                            phase: Math.random() * Math.PI * 2
+                        });
+                    }
                 }
+            }
+
+            cursorY += blockHeight + (blockIdx === 0 || blockIdx === textBlocks.length - 3 ? 28 : 14);
+        });
+
+        contentHeight = cursorY + 80;
+
+        // Начальная позиция скролла: текст снизу за пределами экрана
+        scrollY = -height * 0.72;
+        targetScrollY = scrollY;
+    }
+
+    function applySlimeImpulse(px, py, strength) {
+        const radius = 85;
+        for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            const screenY = p.y - scrollY;
+            if (screenY < -60 || screenY > height + 60) continue;
+
+            const dx = p.x - px;
+            const dy = screenY - py;
+            const distSq = dx * dx + dy * dy;
+
+            if (distSq < radius * radius && distSq > 0.1) {
+                const dist = Math.sqrt(distSq);
+                const force = (1 - dist / radius) * strength;
+                const angle = Math.atan2(dy, dx);
+                p.vx += Math.cos(angle) * force;
+                p.vy += Math.sin(angle) * force;
             }
         }
     }
 
-    let time = 0;
-    function animate() {
-        ctx.fillStyle = 'rgba(13, 0, 6, 0.35)';
-        ctx.fillRect(0, 0, width, height);
-        time += 0.06;
+    // События касаний и мыши
+    function onPointerDown(e) {
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        isDragging = true;
+        isPressing = true;
+        lastPointerY = clientY;
+        pointerX = clientX;
+        pointerY = clientY;
 
-        particles.forEach(p => {
-            p.x += (p.targetX - p.x) * p.speed;
-            p.y += (p.targetY - p.y) * p.speed;
-
-            const pulse = 1 + Math.sin(time + p.phase) * 0.14;
-            const currentSize = p.size * pulse;
-
-            ctx.font = `${currentSize}px Arial`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(p.emoji, p.x, p.y);
-        });
-
-        requestAnimationFrame(animate);
+        if (phase === 'interactive') {
+            applySlimeImpulse(pointerX, pointerY, 13);
+        }
     }
 
-    window.addEventListener('resize', init);
-    init();
-    animate();
-</script>
-</body>
-</html>
+    function onPointerMove(e) {
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        pointerX = clientX;
+        pointerY = clientY;
+
+        if (isDragging && phase === 'interactive') {
+            const deltaY = clientY - lastPointerY;
+            targetScrollY -= deltaY * 1.15;
++ вязкость)
+const springK = 0.085;
+const damping = 0.80;
+const ax = (p.baseX - p.x) * springK;
+const ay = (p.baseY - p.y) * springK;
+p.vx = (p.vx + ax) * damping;
+p.vy = (p.vy + ay) * damping;
+p.x += p.vx;
+p.y += p.vy;
+let drawX = p.x;
+let drawY = p.y - scrollY;
+let alpha = 1;
+let scale = 1 + Math.sin(time + p.phase) * 0.08;
+if (phase === 'intro') {
+if (p.isWinter) continue; // Новогодний блок ждёт финала
+if (drawY < -40 || drawY > height + 40) continue;
+// Эффект подсветки небольшого отрывка в центре экрана и затемнения остального
+const distFromCenter = Math.abs(drawY - height * 0.48);
+const spotlightRadius = height * 0.25;
+if (distFromCenter > spotlightRadius) {
+alpha = Math.max(0.06, 1 - (distFromCenter - spotlightRadius) / (height * 0.16));
+} else {
+scale *= 1.12;
+}
+} else if (phase === 'newyear') {
+if (!p.isWinter) continue;
+// Центрируем новогоднюю надпись по вертикали экрана
+drawY = (p.y - winterParticlesStartY) + height * 0.42;
+alpha = newYearAlpha;
+// Эффект переливающегося металлика (волна блеска по диагонали)
+const metallicWave = Math.sin((drawX * 0.025) + (drawY * 0.025) - time * 2.2);
+if (metallicWave > 0.65) {
+scale *= 1.28;
+}
+} else if (phase === 'interactive') {
+if (drawY < -50 || drawY > height + 50) continue;
+// Сохраняем лёгкий перелив металлика на новогодней фразе в конце
+if (p.isWinter) {
+const metallicWave = Math.sin((drawX * 0.025) + (drawY * 0.025) - time * 2.2);
+if (metallicWave > 0.65) scale *= 1.22;
+}
+}
+ctx.globalAlpha = alpha;
+const sprite = getEmojiSprite(p.emoji, p.size);
+const renderSize = sprite.width * scale;
+ctx.drawImage(sprite, drawX - renderSize / 2, drawY - renderSize / 2, renderSize, renderSize);
+}
+// Дополнительный металлический блик поверх новогоднего поздравления
+if (phase === 'newyear' || phase === 'interactive') {
+const winterScreenY = (winterParticlesStartY - scrollY);
+if (phase === 'newyear' || (winterScreenY > -150 && winterScreenY < height + 150)) {
+const targetY = phase === 'newyear' ? height * 0.48 : winterScreenY + 50;
+const shineX = ((time * 140) % (width + 240)) - 120;
+const shineGrad = ctx.createLinearGradient(shineX - 60, targetY - 60, shineX + 60, targetY + 60);
+shineGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+shineGrad.addColorStop(0.5, rgba(220, 245, 255, ${phase === 'newyear' ? 0.25 * newYearAlpha : 0.16}));
+shineGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+ctx.globalAlpha = 1;
+ctx.fillStyle = shineGrad;
+ctx.fillRect(0, targetY - 90, width, 180);
+}
+}
+ctx.globalAlpha = 1;
+requestAnimationFrame(animate);
+}
+window.addEventListener('resize', buildScene);
+buildScene();
+animate();
